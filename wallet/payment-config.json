@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "destination": "https://www.daramadsaza.ing.ng",
+  "destination_verification": "not_verified",
+  "enabled_for_live_redirect": false,
+  "flow": "server_calculated_final_amount_then_customer_confirmation_then_redirect",
+  "requirements": {
+    "server_calculated_amount_required": true,
+    "positive_integer_amount_minor_units_required": true,
+    "currency_iso_4217_required": true,
+    "customer_confirmation_required": true,
+    "order_id_required": true,
+    "destination_must_resolve_order_server_side": true,
+    "client_amount_is_never_authoritative": true,
+    "duplicate_submission_blocked": true,
+    "redirect_is_not_payment_confirmation": true
+  },
+  "query_parameters": ["order_id"]
+}
