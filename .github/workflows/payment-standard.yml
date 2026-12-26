@@ -31,7 +31,7 @@ jobs:
           import { readFileSync } from "node:fs";
           const config = JSON.parse(readFileSync("wallet/payment-config.json", "utf8"));
           assert.equal(config.schema_version, 1);
-          assert.equal(config.destination, "https://www.daramadsaza.ing.ng");
+          assert.equal(config.destination, "https://daramadsaza.ing.ng");
           assert.equal(typeof config.enabled_for_live_redirect, "boolean");
           assert.equal(config.requirements.server_calculated_amount_required, true);
           assert.equal(config.requirements.customer_confirmation_required, true);
