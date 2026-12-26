@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "destination": "https://www.daramadsaza.ing.ng",
+  "destination": "https://daramadsaza.ing.ng",
   "destination_verification": "not_verified",
   "enabled_for_live_redirect": false,
   "flow": "server_calculated_final_amount_then_customer_confirmation_then_redirect",
