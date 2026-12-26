@@ -1,4 +1,4 @@
-export const PAYMENT_DESTINATION = "https://www.daramadsaza.ing.ng";
+export const PAYMENT_DESTINATION = "https://daramadsaza.ing.ng";
 
 const ALLOWED_ORIGIN = new URL(PAYMENT_DESTINATION).origin;
 const ORDER_ID_PATTERN = /^[A-Za-z0-9_-]{12,128}$/;
