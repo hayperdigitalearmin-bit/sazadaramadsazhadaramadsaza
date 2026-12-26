@@ -13,6 +13,14 @@ const validInvoice = {
   confirmed: true
 };
 
+const verifiedOrder = {
+  orderId: validInvoice.orderId,
+  amountMinor: validInvoice.amountMinor,
+  currency: validInvoice.currency,
+  status: "awaiting_payment",
+  paymentAllowed: true
+};
+
 test("uses the fixed HTTPS destination and passes only the order ID", () => {
   const result = new URL(buildPaymentRedirectUrl(validInvoice));
   assert.equal(result.origin, PAYMENT_DESTINATION);
@@ -57,25 +65,98 @@ test("rejects a destination outside the configured HTTPS root", () => {
   );
 });
 
-test("keeps live redirection disabled unless explicitly enabled", () => {
+test("keeps live redirection disabled unless explicitly enabled", async () => {
   const location = { assign() {} };
-  const redirect = createPaymentRedirector({ location, enabled: false });
-  assert.throws(() => redirect(validInvoice), /disabled/);
+  const redirect = createPaymentRedirector({
+    location,
+    enabled: false,
+    verifyOrder: async () => verifiedOrder
+  });
+  await assert.rejects(redirect(validInvoice), /disabled/);
 });
 
-test("blocks repeated redirects from the same redirector instance", () => {
+test("requires server verification before redirecting", async () => {
   const calls = [];
   const location = { assign(url) { calls.push(url); } };
-  const redirect = createPaymentRedirector({ location, enabled: true });
-  const first = redirect(validInvoice);
-  const second = redirect(validInvoice);
-  assert.equal(first.redirected, true);
-  assert.equal(second.redirected, false);
-  assert.equal(second.reason, "already_redirecting");
+  const redirect = createPaymentRedirector({
+    location,
+    enabled: true,
+    verifyOrder: async orderId => {
+      assert.equal(orderId, validInvoice.orderId);
+      return verifiedOrder;
+    }
+  });
+  const result = await redirect(validInvoice);
+  assert.equal(result.redirected, true);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0], first.url);
+  assert.equal(new URL(calls[0]).searchParams.get("order_id"), validInvoice.orderId);
 });
 
-test("requires a browser location assign function", () => {
-  assert.throws(() => createPaymentRedirector({ location: null }), /location object/);
+test("rejects changed amount or currency returned by the server", async () => {
+  const location = { assign() { assert.fail("must not redirect"); } };
+  const redirect = createPaymentRedirector({
+    location,
+    enabled: true,
+    verifyOrder: async () => ({ ...verifiedOrder, amountMinor: 999 })
+  });
+  await assert.rejects(redirect(validInvoice), /amount or currency changed/);
+});
+
+test("rejects paid, expired, or otherwise ineligible orders", async () => {
+  const redirect = createPaymentRedirector({
+    location: { assign() { assert.fail("must not redirect"); } },
+    enabled: true,
+    verifyOrder: async () => ({ ...verifiedOrder, status: "paid" })
+  });
+  await assert.rejects(redirect(validInvoice), /not eligible/);
+});
+
+test("blocks rapid duplicate submissions while server verification is pending", async () => {
+  let release;
+  const verification = new Promise(resolve => { release = resolve; });
+  const calls = [];
+  const redirect = createPaymentRedirector({
+    location: { assign(url) { calls.push(url); } },
+    enabled: true,
+    verifyOrder: async () => verification
+  });
+
+  const first = redirect(validInvoice);
+  const second = await redirect(validInvoice);
+  assert.equal(second.redirected, false);
+  assert.equal(second.reason, "already_redirecting");
+
+  release(verifiedOrder);
+  const result = await first;
+  assert.equal(result.redirected, true);
+  assert.equal(calls.length, 1);
+});
+
+test("unlocks the redirector after a verification error", async () => {
+  let attempt = 0;
+  const calls = [];
+  const redirect = createPaymentRedirector({
+    location: { assign(url) { calls.push(url); } },
+    enabled: true,
+    verifyOrder: async () => {
+      attempt += 1;
+      if (attempt === 1) throw new Error("temporary verification failure");
+      return verifiedOrder;
+    }
+  });
+  await assert.rejects(redirect(validInvoice), /temporary verification failure/);
+  const result = await redirect(validInvoice);
+  assert.equal(result.redirected, true);
+  assert.equal(calls.length, 1);
+});
+
+test("requires both a browser location and server verifier", () => {
+  assert.throws(
+    () => createPaymentRedirector({ location: null, verifyOrder: async () => verifiedOrder }),
+    /location object/
+  );
+  assert.throws(
+    () => createPaymentRedirector({ location: { assign() {} } }),
+    /server-side order verification/
+  );
 });
